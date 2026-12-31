@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>每日拉筋打卡 | Checklist</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts: Noto Sans TC & Nunito 呈現圓潤可愛嘅遊戲字體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* 自訂全域字體與 Duolingo 風格變數 */
+        body {
+            font-family: 'Nunito', 'Noto Sans TC', sans-serif;
+            background-color: #F7F7F7;
+            color: #4B4B4B;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        /* 3D 立體按壓按鈕樣式 (Duolingo 核心視覺) */
+        .btn-3d-green {
+            background-color: #58CC02;
+            color: #FFFFFF;
+            border-bottom: 4px solid #46A302;
+            transition: all 0.1s ease;
+        }
+        .btn-3d-green:active:not(:disabled) {
+            transform: translateY(3px);
+            border-bottom-width: 1px;
+        }
+        .btn-3d-green:disabled {
+            background-color: #E5E5E5;
+            color: #AFAFAF;
+            border-bottom-color: #CECECE;
+            cursor: not-allowed;
+        }
+
+        .btn-3d-blue {
+            background-color: #1CB0F6;
+            color: #FFFFFF;
+            border-bottom: 4px solid #1899D6;
+            transition: all 0.1s ease;
+        }
+        .btn-3d-blue:active:not(:disabled) {
+            transform: translateY(3px);
+            border-bottom-width: 1px;
+        }
+        .btn-3d-blue:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-3d-gray {
+            background-color: #FFFFFF;
+            color: #4B4B4B;
+            border: 2px solid #E5E5E5;
+            border-bottom: 4px solid #CECECE;
+            transition: all 0.1s ease;
+        }
+        .btn-3d-gray:active:not(:disabled) {
+            transform: translateY(2px);
+            border-bottom-width: 2px;
+        }
+
+        /* Checklist 手動剔選框立體效果 */
+        .check-box-3d {
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            border: 2.5px solid #CECECE;
+            background-color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            flex-shrink: 0;
+        }
+        .check-box-3d.checked {
+            background-color: #58CC02;
+            border-color: #46A302;
+            color: #FFFFFF;
+            transform: scale(1.06);
+        }
+        .check-box-3d.checked-blue {
+            background-color: #1CB0F6;
+            border-color: #1899D6;
+            color: #FFFFFF;
+            transform: scale(1.06);
+        }
+
+        /* 彈跳動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 迷你計時器運行中呼吸效果 */
+        @keyframes pulseBorder {
+            0%, 100% { border-color: #58CC02; }
+            50% { border-color: #A5ED6E; }
+        }
+        .timer-active {
+            animation: pulseBorder 1.5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start">
+
+    <!-- 彩帶慶祝畫布 (覆蓋全螢幕，不阻擋點擊) -->
+    <canvas id="confetti-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-50"></canvas>
+
+    <!-- 手機 App 置中容器 -->
+    <div class="w-full max-w-[480px] min-h-screen bg-[#F7F7F7] flex flex-col shadow-sm relative pb-12">
+
+        <!-- 頂部數據狀態列 (Sticky Header) -->
+        <header class="sticky top-0 z-30 bg-white border-b-2 border-[#E5E5E5] px-4 py-3 flex items-center justify-between">
+            <!-- 標題 -->
+            <div class="flex items-center gap-2">
+                <span class="text-2xl leading-none">🧘</span>
+                <span class="font-black text-[#4B4B4B] text-base tracking-tight">每日拉筋</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- 連續打卡火焰 -->
+                <div class="flex items-center gap-1.5 bg-orange-50 px-2.5 py-1 rounded-2xl border-2 border-orange-100" title="連續打卡天數">
+                    <span class="text-lg leading-none">🔥</span>
+                    <span id="stat-streak" class="font-black text-[#FF9600] text-base leading-none">0</span>
+                </div>
+
+                <!-- 請假凍冰 (Streak Freeze) -->
+                <button id="btn-freeze" onclick="toggleFreezeModal()" class="flex items-center gap-1.5 bg-sky-50 px-2.5 py-1 rounded-2xl border-2 border-sky-100 active:scale-95 transition" title="請假凍冰 (免死金牌)">
+                    <span class="text-lg leading-none">🧊</span>
+                    <span id="stat-freeze" class="font-black text-[#1CB0F6] text-base leading-none">1</span>
+                </button>
+
+                <!-- 音效開關 -->
+                <button id="btn-sound" onclick="toggleSound()" class="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-base hover:bg-gray-200 transition" title="開關音效">
+                    <span id="sound-icon">🔊</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 主內容區 -->
+        <main class="flex-1 px-4 pt-4 flex flex-col gap-4">
+
+            <!-- 本週打卡日曆條 (星期一至日) -->
+            <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-black text-sm text-[#4B4B4B]">本週拉筋紀錄</h2>
+                    <span id="today-status-pill" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500">今日待完成</span>
+                </div>
+                <div id="weekly-calendar" class="grid grid-cols-7 gap-1.5 text-center">
+                    <!-- 由 JavaScript 動態生成 一至日 -->
+                </div>
+            </section>
+
+            <!-- 每日固定拉筋 Checklist -->
+            <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-black text-base text-[#4B4B4B] flex items-center gap-1.5">
+                        <span>📋</span> 今日固定拉筋清單
+                    </h2>
+                    <span id="stretch-progress-badge" class="text-xs font-black text-[#58CC02] bg-green-50 px-2.5 py-0.5 rounded-full border border-green-200">0 / 3</span>
+                </div>
+                <p class="text-xs font-bold text-[#888888] mb-3">自己手撳剔好每項，或者撳右邊掣開 2 分鐘倒數！</p>
+
+                <div id="checklist-container" class="flex flex-col gap-2.5">
+                    <!-- 動作 1：坐地觀音式 -->
+                    <div id="row-0" class="flex items-center justify-between gap-2 p-3 rounded-2xl border-2 border-[#E5E5E5] bg-[#FAFAFA] transition-all">
+                        <button type="button" onclick="toggleTask(0)" class="flex items-center gap-3 flex-1 text-left">
+                            <div id="chk-0" class="check-box-3d">
+                                <span id="chk-icon-0" class="hidden font-black text-sm leading-none">✓</span>
+                            </div>
+                            <div>
+                                <p id="title-0" class="font-black text-sm text-[#4B4B4B]">坐地觀音式</p>
+                                <p class="text-xs font-bold text-[#888888]">2 分鐘</p>
+                            </div>
+                        </button>
+                        <button type="button" id="timer-btn-0" onclick="toggleMiniTimer(0)" class="px-3 py-2 rounded-xl bg-white border-2 border-[#E5E5E5] text-xs font-black text-[#4B4B4B] active:scale-95 transition flex items-center gap-1 min-w-[78px] justify-center tabular-nums">
+                            <span>⏱️</span>
+                            <span id="timer-text-0">02:00</span>
+                        </button>
+                    </div>
+
+                    <!-- 動作 2：白鴿式 - 左腳 -->
+                    <div id="row-1" class="flex items-center justify-between gap-2 p-3 rounded-2xl border-2 border-[#E5E5E5] bg-[#FAFAFA] transition-all">
+                        <button type="button" onclick="toggleTask(1)" class="flex items-center gap-3 flex-1 text-left">
+                            <div id="chk-1" class="check-box-3d">
+                                <span id="chk-icon-1" class="hidden font-black text-sm leading-none">✓</span>
+                            </div>
+                            <div>
+                                <p id="title-1" class="font-black text-sm text-[#4B4B4B]">白鴿式 (左腳)</p>
+                                <p class="text-xs font-bold text-[#888888]">2 分鐘</p>
+                            </div>
+                        </button>
+                        <button type="button" id="timer-btn-1" onclick="toggleMiniTimer(1)" class="px-3 py-2 rounded-xl bg-white border-2 border-[#E5E5E5] text-xs font-black text-[#4B4B4B] active:scale-95 transition flex items-center gap-1 min-w-[78px] justify-center tabular-nums">
+                            <span>⏱️</span>
+                            <span id="timer-text-1">02:00</span>
+                        </button>
+                    </div>
+
+                    <!-- 動作 3：白鴿式 - 右腳 -->
+                    <div id="row-2" class="flex items-center justify-between gap-2 p-3 rounded-2xl border-2 border-[#E5E5E5] bg-[#FAFAFA] transition-all">
+                        <button type="button" onclick="toggleTask(2)" class="flex items-center gap-3 flex-1 text-left">
+                            <div id="chk-2" class="check-box-3d">
+                                <span id="chk-icon-2" class="hidden font-black text-sm leading-none">✓</span>
+                            </div>
+                            <div>
+                                <p id="title-2" class="font-black text-sm text-[#4B4B4B]">白鴿式 (右腳)</p>
+                                <p class="text-xs font-bold text-[#888888]">2 分鐘</p>
+                            </div>
+                        </button>
+                        <button type="button" id="timer-btn-2" onclick="toggleMiniTimer(2)" class="px-3 py-2 rounded-xl bg-white border-2 border-[#E5E5E5] text-xs font-black text-[#4B4B4B] active:scale-95 transition flex items-center gap-1 min-w-[78px] justify-center tabular-nums">
+                            <span>⏱️</span>
+                            <span id="timer-text-2">02:00</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 或者 Divider -->
+            <div class="flex items-center gap-3 px-2 -my-1">
+                <div class="flex-1 h-0.5 bg-[#E5E5E5] rounded-full"></div>
+                <span class="text-xs font-black text-[#AFAFAF]">或者</span>
+                <div class="flex-1 h-0.5 bg-[#E5E5E5] rounded-full"></div>
+            </div>
+
+            <!-- Free Flow / 跟 YouTube 片區塊 -->
+            <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
+                <button type="button" onclick="toggleFreeFlow()" class="w-full flex items-center gap-3 text-left">
+                    <div id="chk-freeflow" class="check-box-3d">
+                        <span id="chk-icon-freeflow" class="hidden font-black text-sm leading-none">✓</span>
+                    </div>
+                    <div class="flex-1">
+                        <h2 class="font-black text-base text-[#1CB0F6] flex items-center gap-1.5">
+                            <span>▶️</span> Free Flow (跟 YouTube 片)
+                        </h2>
+                        <p class="text-xs font-bold text-[#888888]">今日想隨心啲？剔呢度一樣算完成任務！</p>
+                    </div>
+                </button>
+
+                <!-- 影片名稱 / 連結輸入框 -->
+                <div class="mt-3 pt-3 border-t-2 border-dashed border-[#F0F0F0]">
+                    <label for="freeflow-input" class="block text-xs font-bold text-[#777777] mb-1.5">今日跟咗邊條片做？(選填)</label>
+                    <input
+                        id="freeflow-input"
+                        type="text"
+                        placeholder="例如：10分鐘睡前伸展 / 貼 YouTube 連結..."
+                        oninput="onFreeFlowInput(this.value)"
+                        class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-[#E5E5E5] bg-[#FAFAFA] text-sm font-bold text-[#4B4B4B] placeholder-[#AFAFAF] focus:outline-none focus:border-[#1CB0F6] focus:bg-white transition"
+                    >
+                </div>
+            </section>
+
+            <!-- 大大個完成今日打卡按鈕 -->
+            <button id="btn-complete-day" onclick="completeTodayCheckIn()" disabled class="w-full btn-3d-green font-black text-lg py-4 rounded-2xl shadow-sm flex items-center justify-center gap-2 mt-1">
+                <span id="complete-btn-text">完成今日打卡！</span>
+            </button>
+
+            <!-- 過往打卡紀錄 (History) -->
+            <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5] mt-1">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-black text-sm text-[#4B4B4B] flex items-center gap-1.5">
+                        <span>🗓️</span> 打卡紀錄
+                    </h2>
+                    <span id="history-count" class="text-xs font-bold text-[#AFAFAF]">共 0 日</span>
+                </div>
+                <div id="history-list" class="flex flex-col gap-2 max-h-60 overflow-y-auto pr-0.5">
+                    <!-- 由 JavaScript 動態生成 -->
+                </div>
+            </section>
+        </main>
+
+        <!-- 頁尾與重設按鈕 -->
+        <footer class="mt-auto px-4 pt-6 text-center">
+            <p class="text-xs font-bold text-[#AFAFAF] mb-2">資料自動儲存於本機瀏覽器 • 可加到電話主畫面使用</p>
+            <button onclick="openResetModal()" class="text-xs font-bold text-[#AFAFAF] underline hover:text-red-400 transition py-2 px-4">
+                重設所有紀錄 (Reset)
+            </button>
+        </footer>
+    </div>
+
+    <!-- ================= 請假凍冰資訊 Modal ================= -->
+    <div id="freeze-modal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="w-full max-w-[360px] bg-white rounded-3xl p-6 text-center shadow-2xl border-2 border-[#E5E5E5] animate-pop-in">
+            <div class="text-5xl mb-3">🧊</div>
+            <h3 class="text-xl font-black text-[#1CB0F6] mb-2">請假凍冰 (Streak Freeze)</h3>
+            <p class="text-sm font-bold text-[#777777] leading-relaxed mb-5">
+                今日真係太攰唔想郁？唔緊要！用一粒凍冰就可以保住你嘅連續打卡天數，唔會斷纜。
+            </p>
+            <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 mb-5">
+                <p class="text-xs font-bold text-[#1899D6]">現有凍冰數量</p>
+                <p id="freeze-modal-count" class="text-2xl font-black text-[#1CB0F6]">1 粒</p>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-use-freeze" onclick="useFreezeToday()" class="w-full btn-3d-blue font-black py-3 rounded-2xl text-sm">
+                    今日使用凍冰保住紀錄
+                </button>
+                <button onclick="toggleFreezeModal()" class="w-full btn-3d-gray font-bold py-2.5 rounded-2xl text-sm">
+                    明白，關閉視窗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 確認重設紀錄 Modal ================= -->
+    <div id="reset-modal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="w-full max-w-[340px] bg-white rounded-3xl p-6 text-center shadow-2xl border-2 border-[#E5E5E5] animate-pop-in">
+            <div class="text-4xl mb-3">⚠️</div>
+            <h3 class="text-lg font-black text-[#4B4B4B] mb-2">確定要重設紀錄？</h3>
+            <p class="text-sm font-bold text-[#777777] mb-5">
+                連續打卡天數、今日清單同埋歷史紀錄都會清空，無得還原㗎。
+            </p>
+            <div class="flex gap-3">
+                <button onclick="closeResetModal()" class="flex-1 btn-3d-gray font-bold py-2.5 rounded-2xl text-sm">
+                    取消
+                </button>
+                <button onclick="confirmReset()" class="flex-1 bg-red-500 text-white border-b-4 border-red-700 font-black py-2.5 rounded-2xl text-sm active:translate-y-1 transition">
+                    確定重設
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= 1. 狀態管理與 localStorage =================
+        const STORAGE_KEY = "stretching_checklist_v2";
+        const DEFAULT_DURATION = 120; // 2 分鐘 = 120 秒
+
+        function getTodayStr() {
+            const d = new Date();
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function getDefaultState() {
+            return {
+                streak: 0,
+                streakFreeze: 1,
+                soundEnabled: true,
+                // 今日暫存剔選狀態
+                draftDate: getTodayStr(),
+                draftTasks: [false, false, false], // [坐地觀音式, 白鴿左, 白鴿右]
+                draftFreeFlow: false,
+                draftVideoText: "",
+                // 歷史完成紀錄: [{ date: "2026-12-31", mode: "固定拉筋" | "Free Flow" | "凍冰", note: "" }]
+                records: []
+            };
+        }
+
+        let appState = loadState();
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return getDefaultState();
+                const parsed = { ...getDefaultState(), ...JSON.parse(raw) };
+                // 如果跨咗日，重設今日嘅暫存 Checklist
+                const today = getTodayStr();
+                if (parsed.draftDate !== today) {
+                    parsed.draftDate = today;
+                    parsed.draftTasks = [false, false, false];
+                    parsed.draftFreeFlow = false;
+                    parsed.draftVideoText = "";
+                }
+                return parsed;
+            } catch (e) {
+                return getDefaultState();
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.warn("無法儲存 localStorage:", e);
+            }
+        }
+
+        // ================= 2. 迷你 2 分鐘倒數計時器 =================
+        const miniTimers = [
+            { remaining: DEFAULT_DURATION, interval: null, running: false },
+            { remaining: DEFAULT_DURATION, interval: null, running: false },
+            { remaining: DEFAULT_DURATION, interval: null, running: false }
+        ];
+
+        function formatTime(sec) {
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function toggleMiniTimer(idx) {
+            const t = miniTimers[idx];
+            const btn = document.getElementById(`timer-btn-${idx}`);
+            const textEl = document.getElementById(`timer-text-${idx}`);
+
+            if (t.running) {
+                // 暫停
+                clearInterval(t.interval);
+                t.interval = null;
+                t.running = false;
+                btn.classList.remove("timer-active", "bg-green-50", "text-[#46A302]");
+            } else {
+                // 如果時間已歸零，重新設為 2 分鐘
+                if (t.remaining <= 0) {
+                    t.remaining = DEFAULT_DURATION;
+                    textEl.textContent = formatTime(t.remaining);
+                }
+                // 開始倒數
+                t.running = true;
+                btn.classList.add("timer-active", "bg-green-50", "text-[#46A302]");
+                t.interval = setInterval(() => {
+                    t.remaining--;
+                    if (t.remaining <= 0) {
+                        t.remaining = 0;
+                        clearInterval(t.interval);
+                        t.interval = null;
+                        t.running = false;
+                        btn.classList.remove("timer-active", "bg-green-50", "text-[#46A302]");
+                        textEl.textContent = "完成!";
+                        playChime("step");
+                        // 時間到自動幫你剔埋嗰項
+                        if (!appState.draftTasks[idx]) {
+                            appState.draftTasks[idx] = true;
+                            saveState();
+                            renderUI();
+                        }
+                    } else {
+                        textEl.textContent = formatTime(t.remaining);
+                    }
+                }, 1000);
+            }
+        }
+
+        // ================= 3. Web Audio API 輕柔音效 =================
+        let audioCtx = null;
+
+        function playChime(type = "step") {
+            if (!appState.soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+                const notes = type === "complete" ? [523.25, 659.25, 783.99, 1046.50] : [587.33, 880];
+
+                notes.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.1);
+                    gain.gain.exponentialRampToValueAtTime(0.15, now + idx * 0.1 + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.35);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + idx * 0.1);
+                    osc.stop(now + idx * 0.1 + 0.4);
+                });
+            } catch (e) {
+                // 靜默忽略
+            }
+        }
+
+        function toggleSound() {
+            appState.soundEnabled = !appState.soundEnabled;
+            saveState();
+            renderUI();
+        }
+
+        // ================= 4. Checklist 互動邏輯 =================
+        function toggleTask(idx) {
+            appState.draftTasks[idx] = !appState.draftTasks[idx];
+            if (appState.draftTasks[idx]) {
+                playChime("step");
+            }
+            saveState();
+            renderUI();
+        }
+
+        function toggleFreeFlow() {
+            appState.draftFreeFlow = !appState.draftFreeFlow;
+            if (appState.draftFreeFlow) {
+                playChime("step");
+            }
+            saveState();
+            renderUI();
+        }
+
+        function onFreeFlowInput(val) {
+            appState.draftVideoText = val;
+            saveState();
+        }
+
+        function getTodayRecord() {
+            const today = getTodayStr();
+            return appState.records.find(r => r.date === today) || null;
+        }
+
+        function completeTodayCheckIn() {
+            const today = getTodayStr();
+            const allTasksDone = appState.draftTasks.every(Boolean);
+            const freeFlowDone = appState.draftFreeFlow;
+
+            if (!allTasksDone && !freeFlowDone) return;
+
+            const existing = getTodayRecord();
+            const isFreeFlow = freeFlowDone;
+            const mode = isFreeFlow ? "Free Flow" : "固定拉筋";
+            const note = isFreeFlow ? appState.draftVideoText.trim() : "坐地觀音式 + 白鴿式左右";
+
+            if (existing) {
+                // 如果今日已經打咗卡，更新模式／備註即可，唔重複加 Streak
+                existing.mode = mode;
+                existing.note = note;
+            } else {
+                appState.records.unshift({ date: today, mode, note });
+                appState.streak = (appState.streak || 0) + 1;
+            }
+
+            saveState();
+            playChime("complete");
+            launchConfetti();
+            renderUI();
+        }
+
+        // ================= 5. 介面渲染 =================
+        function renderUI() {
+            const today = getTodayStr();
+            const todayRecord = getTodayRecord();
+
+            // 頂部狀態
+            document.getElementById("stat-streak").textContent = appState.streak;
+            document.getElementById("stat-freeze").textContent = appState.streakFreeze;
+            document.getElementById("sound-icon").textContent = appState.soundEnabled ? "🔊" : "🔇";
+            document.getElementById("freeze-modal-count").textContent = `${appState.streakFreeze} 粒`;
+
+            // 今日狀態標籤
+            const statusPill = document.getElementById("today-status-pill");
+            if (todayRecord) {
+                if (todayRecord.mode === "凍冰") {
+                    statusPill.textContent = "已用凍冰 🧊";
+                    statusPill.className = "text-xs font-black px-2.5 py-0.5 rounded-full bg-sky-100 text-[#1CB0F6]";
+                } else {
+                    statusPill.textContent = "今日已完成 🔥";
+                    statusPill.className = "text-xs font-black px-2.5 py-0.5 rounded-full bg-orange-100 text-[#FF9600]";
+                }
+            } else {
+                statusPill.textContent = "今日待完成";
+                statusPill.className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500";
+            }
+
+            // 固定拉筋 3 項 Checkbox
+            let doneCount = 0;
+            for (let i = 0; i < 3; i++) {
+                const isChecked = appState.draftTasks[i];
+                if (isChecked) doneCount++;
+                const chk = document.getElementById(`chk-${i}`);
+                const icon = document.getElementById(`chk-icon-${i}`);
+                const row = document.getElementById(`row-${i}`);
+                const title = document.getElementById(`title-${i}`);
+
+                if (isChecked) {
+                    chk.classList.add("checked");
+                    icon.classList.remove("hidden");
+                    row.classList.add("bg-green-50", "border-[#58CC02]");
+                    row.classList.remove("bg-[#FAFAFA]", "border-[#E5E5E5]");
+                    title.classList.add("line-through", "text-[#58CC02]");
+                } else {
+                    chk.classList.remove("checked");
+                    icon.classList.add("hidden");
+                    row.classList.remove("bg-green-50", "border-[#58CC02]");
+                    row.classList.add("bg-[#FAFAFA]", "border-[#E5E5E5]");
+                    title.classList.remove("line-through", "text-[#58CC02]");
+                }
+            }
+            document.getElementById("stretch-progress-badge").textContent = `${doneCount} / 3`;
+
+            // Free Flow Checkbox 與輸入框
+            const ffChk = document.getElementById("chk-freeflow");
+            const ffIcon = document.getElementById("chk-icon-freeflow");
+            if (appState.draftFreeFlow) {
+                ffChk.classList.add("checked-blue");
+                ffIcon.classList.remove("hidden");
+            } else {
+                ffChk.classList.remove("checked-blue");
+                ffIcon.classList.add("hidden");
+            }
+            const ffInput = document.getElementById("freeflow-input");
+            if (document.activeElement !== ffInput) {
+                ffInput.value = appState.draftVideoText || "";
+            }
+
+            // 完成今日打卡大按鈕狀態
+            const canComplete = (doneCount === 3) || appState.draftFreeFlow;
+            const completeBtn = document.getElementById("btn-complete-day");
+            const completeText = document.getElementById("complete-btn-text");
+            completeBtn.disabled = !canComplete;
+
+            if (todayRecord && todayRecord.mode !== "凍冰") {
+                completeText.textContent = "今日已完成！(更新打卡內容)";
+            } else if (canComplete) {
+                completeText.textContent = "完成今日打卡！🎉";
+            } else {
+                completeText.textContent = "剔晒 3 項或 Free Flow 即可打卡";
+            }
+
+            renderWeeklyCalendar();
+            renderHistoryList();
+        }
+
+        function renderWeeklyCalendar() {
+            const container = document.getElementById("weekly-calendar");
+            container.innerHTML = "";
+
+            const labels = ["一", "二", "三", "四", "五", "六", "日"];
+            const now = new Date();
+            const currentDay = now.getDay(); // 0=Sun, 1=Mon...
+            const diffToMonday = currentDay === 0 ? -6 : 1 - currentDay;
+            const todayStr = getTodayStr();
+
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(now);
+                d.setDate(now.getDate() + diffToMonday + i);
+                const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+                const isToday = dStr === todayStr;
+                const rec = appState.records.find(r => r.date === dStr);
+                const isDone = rec && rec.mode !== "凍冰";
+                const isFrozen = rec && rec.mode === "凍冰";
+
+                let dotHtml = `<div class="w-8 h-8 rounded-full mx-auto flex items-center justify-center text-sm font-black `;
+                if (isDone) {
+                    dotHtml += `bg-orange-100 border-2 border-[#FF9600] text-[#FF9600]">🔥</div>`;
+                } else if (isFrozen) {
+                    dotHtml += `bg-sky-100 border-2 border-[#1CB0F6] text-[#1CB0F6]">🧊</div>`;
+                } else if (isToday) {
+                    dotHtml += `bg-white border-2 border-dashed border-[#58CC02] text-[#58CC02]">•</div>`;
+                } else {
+                    dotHtml += `bg-[#F0F0F0] text-[#CECECE]"></div>`;
+                }
+
+                const dayCol = document.createElement("div");
+                dayCol.className = "flex flex-col items-center gap-1";
+                dayCol.innerHTML = `
+                    <span class="text-[11px] font-bold ${isToday ? 'text-[#58CC02]' : 'text-[#AFAFAF]'}">${labels[i]}</span>
+                    ${dotHtml}
+                `;
+                container.appendChild(dayCol);
+            }
+        }
+
+        function renderHistoryList() {
+            const list = document.getElementById("history-list");
+            const countEl = document.getElementById("history-count");
+            const records = appState.records || [];
+
+            countEl.textContent = `共 ${records.length} 日`;
+
+            if (records.length === 0) {
+                list.innerHTML = `<p class="text-xs font-bold text-[#AFAFAF] text-center py-4">暫時仲未有紀錄，今日就開始第一日啦！</p>`;
+                return;
+            }
+
+            list.innerHTML = "";
+            records.forEach(rec => {
+                const item = document.createElement("div");
+                item.className = "flex items-start justify-between gap-2 p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#EAEAEA]";
+
+                let badgeClass = "bg-green-100 text-[#46A302]";
+                let icon = "🧘";
+                if (rec.mode === "Free Flow") {
+                    badgeClass = "bg-sky-100 text-[#1899D6]";
+                    icon = "▶️";
+                } else if (rec.mode === "凍冰") {
+                    badgeClass = "bg-sky-50 text-[#1CB0F6]";
+                    icon = "🧊";
+                }
+
+                const noteHtml = rec.note ? `<p class="text-xs font-bold text-[#777777] mt-0.5 break-all">${escapeHtml(rec.note)}</p>` : "";
+
+                item.innerHTML = `
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-black text-[#4B4B4B] tabular-nums">${rec.date}</span>
+                            <span class="text-[11px] font-black px-2 py-0.5 rounded-full ${badgeClass}">${icon} ${rec.mode}</span>
+                        </div>
+                        ${noteHtml}
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        // ================= 6. 請假凍冰與重設 Modal =================
+        function toggleFreezeModal() {
+            const modal = document.getElementById("freeze-modal");
+            const isHidden = modal.classList.contains("hidden");
+            if (isHidden) {
+                const todayRec = getTodayRecord();
+                const btn = document.getElementById("btn-use-freeze");
+                btn.disabled = (appState.streakFreeze <= 0 || !!todayRec);
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+            } else {
+                modal.classList.add("hidden");
+                modal.classList.remove("flex");
+            }
+        }
+
+        function useFreezeToday() {
+            const today = getTodayStr();
+            if (appState.streakFreeze > 0 && !getTodayRecord()) {
+                appState.streakFreeze -= 1;
+                appState.records.unshift({ date: today, mode: "凍冰", note: "休息一日，保住紀錄" });
+                saveState();
+                playChime("step");
+                toggleFreezeModal();
+                renderUI();
+            }
+        }
+
+        function openResetModal() {
+            const modal = document.getElementById("reset-modal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById("reset-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function confirmReset() {
+            // 停止所有計時器
+            miniTimers.forEach((t, i) => {
+                if (t.interval) clearInterval(t.interval);
+                t.interval = null;
+                t.running = false;
+                t.remaining = DEFAULT_DURATION;
+                const textEl = document.getElementById(`timer-text-${i}`);
+                if (textEl) textEl.textContent = formatTime(DEFAULT_DURATION);
+                const btn = document.getElementById(`timer-btn-${i}`);
+                if (btn) btn.classList.remove("timer-active", "bg-green-50", "text-[#46A302]");
+            });
+            appState = getDefaultState();
+            saveState();
+            closeResetModal();
+            renderUI();
+        }
+
+        // ================= 7. Canvas 彩帶慶祝動畫 (Confetti) =================
+        function launchConfetti() {
+            const canvas = document.getElementById("confetti-canvas");
+            const ctx = canvas.getContext("2d");
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ["#58CC02", "#1CB0F6", "#FFC800", "#FF9600", "#CE82FF", "#FF4B4B"];
+            const particles = [];
+
+            for (let i = 0; i < 90; i++) {
+                particles.push({
+                    x: canvas.width / 2 + (Math.random() - 0.5) * 120,
+                    y: canvas.height / 2 + 40,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: -(Math.random() * 12 + 6),
+                    size: Math.random() * 8 + 5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rotation: Math.random() * 360,
+                    rotSpeed: (Math.random() - 0.5) * 12,
+                    gravity: 0.35
+                });
+            }
+
+            let frame = 0;
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.vy += p.gravity;
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rotation += p.rotSpeed;
+
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                });
+
+                frame++;
+                if (frame < 120) {
+                    requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            animate();
+        }
+
+        // 初始化
+        window.onload = function() {
+            renderUI();
+        };
+    </script>
+</body>
+</html>
