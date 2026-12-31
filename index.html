@@ -4,9 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>每日拉筋打卡 | Checklist</title>
-    <!-- 載入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 載入 Google Fonts: Noto Sans TC & Nunito 呈現圓潤可愛嘅遊戲字體 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
@@ -105,7 +103,6 @@
 
     <div class="w-full max-w-[480px] min-h-screen bg-[#F7F7F7] flex flex-col shadow-sm relative pb-12">
 
-        <!-- 頂部數據狀態列 (Sticky Header) -->
         <header class="sticky top-0 z-30 bg-white border-b-2 border-[#E5E5E5] px-4 py-3 flex items-center justify-between">
             <div class="flex items-center gap-2">
                 <span class="text-2xl leading-none">🧘</span>
@@ -136,10 +133,8 @@
             </div>
         </header>
 
-        <!-- 主內容區 -->
         <main class="flex-1 px-4 pt-4 flex flex-col gap-4">
 
-            <!-- 本週打卡日曆條 -->
             <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="font-black text-sm text-[#4B4B4B]">本週拉筋紀錄</h2>
@@ -148,7 +143,6 @@
                 <div id="weekly-calendar" class="grid grid-cols-7 gap-1.5 text-center"></div>
             </section>
 
-            <!-- 每日固定拉筋 Checklist -->
             <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="font-black text-base text-[#4B4B4B] flex items-center gap-1.5">
@@ -215,7 +209,6 @@
                 <div class="flex-1 h-0.5 bg-[#E5E5E5] rounded-full"></div>
             </div>
 
-            <!-- Free Flow -->
             <section class="bg-white rounded-3xl p-4 border-2 border-[#E5E5E5]">
                 <button type="button" onclick="toggleFreeFlow()" class="w-full flex items-center gap-3 text-left">
                     <div id="chk-freeflow" class="check-box-3d">
@@ -264,7 +257,6 @@
         </footer>
     </div>
 
-    <!-- ================= Google Sheets 同步設定 Modal ================= -->
     <div id="sync-modal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="w-full max-w-[380px] bg-white rounded-3xl p-5 shadow-2xl border-2 border-[#E5E5E5] animate-pop-in">
             <div class="flex items-center justify-between mb-3">
@@ -295,7 +287,6 @@
         </div>
     </div>
 
-    <!-- ================= 請假凍冰資訊 Modal ================= -->
     <div id="freeze-modal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="w-full max-w-[360px] bg-white rounded-3xl p-6 text-center shadow-2xl border-2 border-[#E5E5E5] animate-pop-in">
             <div class="text-5xl mb-3">🧊</div>
@@ -318,7 +309,6 @@
         </div>
     </div>
 
-    <!-- ================= 確認重設紀錄 Modal ================= -->
     <div id="reset-modal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="w-full max-w-[340px] bg-white rounded-3xl p-6 text-center shadow-2xl border-2 border-[#E5E5E5] animate-pop-in">
             <div class="text-4xl mb-3">⚠️</div>
@@ -350,6 +340,22 @@
             }).format(d);
         }
 
+        function normalizeDate(val) {
+            if (!val) return "";
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const d = new Date(s);
+            if (!isNaN(d.getTime())) {
+                return new Intl.DateTimeFormat("en-CA", {
+                    timeZone: HK_TZ,
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit"
+                }).format(d);
+            }
+            return s;
+        }
+
         function getDefaultState() {
             return {
                 streak: 0,
@@ -365,11 +371,26 @@
 
         let appState = loadState();
 
+        function dedupeRecords(records) {
+            const map = new Map();
+            for (const r of records || []) {
+                const date = normalizeDate(r.date);
+                if (!date) continue;
+                const item = { ...r, date };
+                const prev = map.get(date);
+                if (!prev || new Date(item.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
+                    map.set(date, item);
+                }
+            }
+            return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+        }
+
         function loadState() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) return getDefaultState();
                 const parsed = { ...getDefaultState(), ...JSON.parse(raw) };
+                parsed.records = dedupeRecords(parsed.records);
                 const today = getTodayStr();
                 if (parsed.draftDate !== today) {
                     parsed.draftDate = today;
@@ -385,13 +406,13 @@
 
         function saveState() {
             try {
+                appState.records = dedupeRecords(appState.records);
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
             } catch (e) {
                 console.warn("無法儲存 localStorage:", e);
             }
         }
 
-        // ================= Google Sheets 同步 + 離線佇列 =================
         function getSyncConfig() {
             try {
                 return JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY) || "{}");
@@ -426,7 +447,7 @@
             const isFree = rec.mode === "Free Flow";
             const isFreeze = rec.mode === "凍冰";
             return {
-                date: rec.date,
+                date: normalizeDate(rec.date),
                 mode: isFreeze ? "freeze" : (isFree ? "freeflow" : "checklist"),
                 items: isFree || isFreeze ? [] : ["坐地觀音式 2分鐘", "白鴿式 左 2分鐘", "白鴿式 右 2分鐘"],
                 youtubeTitle: isFree ? (rec.note || "") : "",
@@ -441,7 +462,7 @@
                 ? "休息一日，保住紀錄"
                 : (row.mode === "freeflow" ? (row.youtubeTitle || "") : (Array.isArray(row.items) && row.items.length ? row.items.join("、") : "坐地觀音式 + 白鴿式左右"));
             return {
-                date: String(row.date),
+                date: normalizeDate(row.date),
                 mode,
                 note,
                 updatedAt: row.updatedAt || ""
@@ -449,8 +470,9 @@
         }
 
         function queuePendingEntry(entry) {
-            const q = getPendingQueue().filter(x => x.date !== entry.date);
-            q.push(entry);
+            const normalizedDate = normalizeDate(entry.date);
+            const q = getPendingQueue().filter(x => normalizeDate(x.date) !== normalizedDate);
+            q.push({ ...entry, date: normalizedDate });
             setPendingQueue(q);
         }
 
@@ -509,17 +531,12 @@
                 const data = await res.json();
                 if (!data.ok) throw new Error(data.error || "Read failed");
 
-                const map = new Map();
-                for (const r of appState.records || []) map.set(r.date, r);
+                const merged = [...(appState.records || [])];
                 for (const row of data.logs || []) {
-                    const incoming = cloudRowToRecord(row);
-                    const prev = map.get(incoming.date);
-                    if (!prev || new Date(incoming.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
-                        map.set(incoming.date, incoming);
-                    }
+                    merged.push(cloudRowToRecord(row));
                 }
 
-                appState.records = Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+                appState.records = dedupeRecords(merged);
                 saveState();
                 renderUI();
                 setSyncStatus("已同步", "ok");
@@ -561,7 +578,6 @@
             setSyncStatus("本機模式", "muted");
         }
 
-        // ================= 迷你 2 分鐘倒數計時器 =================
         const miniTimers = [
             { remaining: DEFAULT_DURATION, interval: null, running: false },
             { remaining: DEFAULT_DURATION, interval: null, running: false },
@@ -613,7 +629,6 @@
             }
         }
 
-        // ================= 音效 =================
         let audioCtx = null;
 
         function playChime(type = "step") {
@@ -645,7 +660,6 @@
             renderUI();
         }
 
-        // ================= Checklist 互動 =================
         function toggleTask(idx) {
             appState.draftTasks[idx] = !appState.draftTasks[idx];
             if (appState.draftTasks[idx]) playChime("step");
@@ -667,31 +681,25 @@
 
         function getTodayRecord() {
             const today = getTodayStr();
-            return appState.records.find(r => r.date === today) || null;
+            return appState.records.find(r => normalizeDate(r.date) === today) || null;
         }
 
         async function completeTodayCheckIn() {
             const today = getTodayStr();
+            const existing = getTodayRecord();
+            if (existing && existing.mode !== "凍冰") return;
+
             const allTasksDone = appState.draftTasks.every(Boolean);
             const freeFlowDone = appState.draftFreeFlow;
             if (!allTasksDone && !freeFlowDone) return;
 
-            const existing = getTodayRecord();
             const mode = freeFlowDone ? "Free Flow" : "固定拉筋";
             const note = freeFlowDone ? appState.draftVideoText.trim() : "坐地觀音式 + 白鴿式左右";
             const updatedAt = new Date().toISOString();
 
-            let targetRec;
-            if (existing) {
-                existing.mode = mode;
-                existing.note = note;
-                existing.updatedAt = updatedAt;
-                targetRec = existing;
-            } else {
-                targetRec = { date: today, mode, note, updatedAt };
-                appState.records.unshift(targetRec);
-                appState.streak = (appState.streak || 0) + 1;
-            }
+            const targetRec = { date: today, mode, note, updatedAt };
+            appState.records.unshift(targetRec);
+            appState.streak = (appState.streak || 0) + 1;
 
             saveState();
             playChime("complete");
@@ -700,9 +708,7 @@
             await pushCloudEntry(recordToCloudEntry(targetRec));
         }
 
-        // ================= 渲染 =================
         function renderUI() {
-            const today = getTodayStr();
             const todayRecord = getTodayRecord();
 
             document.getElementById("stat-streak").textContent = appState.streak;
@@ -763,12 +769,14 @@
             const canComplete = (doneCount === 3) || appState.draftFreeFlow;
             const completeBtn = document.getElementById("btn-complete-day");
             const completeText = document.getElementById("complete-btn-text");
-            completeBtn.disabled = !canComplete;
             if (todayRecord && todayRecord.mode !== "凍冰") {
-                completeText.textContent = "今日已完成！(更新打卡內容)";
+                completeBtn.disabled = true;
+                completeText.textContent = "今日已完成！明天繼續 🎉";
             } else if (canComplete) {
+                completeBtn.disabled = false;
                 completeText.textContent = "完成今日打卡！🎉";
             } else {
+                completeBtn.disabled = true;
                 completeText.textContent = "剔晒 3 項或 Free Flow 即可打卡";
             }
 
@@ -798,7 +806,7 @@
                 const d = new Date(utcToday.getTime() + (diffToMonday + i) * 86400000);
                 const dStr = d.toISOString().slice(0, 10);
                 const isToday = dStr === todayStr;
-                const rec = appState.records.find(r => r.date === dStr);
+                const rec = appState.records.find(r => normalizeDate(r.date) === dStr);
                 const isDone = rec && rec.mode !== "凍冰";
                 const isFrozen = rec && rec.mode === "凍冰";
 
@@ -818,7 +826,7 @@
         function renderHistoryList() {
             const list = document.getElementById("history-list");
             const countEl = document.getElementById("history-count");
-            const records = appState.records || [];
+            const records = dedupeRecords(appState.records || []);
             countEl.textContent = `共 ${records.length} 日`;
 
             if (records.length === 0) {
@@ -835,13 +843,13 @@
                 if (rec.mode === "Free Flow") { badgeClass = "bg-sky-100 text-[#1899D6]"; icon = "▶️"; }
                 else if (rec.mode === "凍冰") { badgeClass = "bg-sky-50 text-[#1CB0F6]"; icon = "🧊"; }
                 const noteHtml = rec.note ? `<p class="text-xs font-bold text-[#777777] mt-0.5 break-all">${escapeHtml(rec.note)}</p>` : "";
-                item.innerHTML = `<div class="flex-1 min-w-0"><div class="flex items-center gap-2 flex-wrap"><span class="text-xs font-black text-[#4B4B4B] tabular-nums">${rec.date}</span><span class="text-[11px] font-black px-2 py-0.5 rounded-full ${badgeClass}">${icon} ${rec.mode}</span></div>${noteHtml}</div>`;
+                item.innerHTML = `<div class="flex-1 min-w-0"><div class="flex items-center gap-2 flex-wrap"><span class="text-xs font-black text-[#4B4B4B] tabular-nums">${escapeHtml(rec.date)}</span><span class="text-[11px] font-black px-2 py-0.5 rounded-full ${badgeClass}">${icon} ${rec.mode}</span></div>${noteHtml}</div>`;
                 list.appendChild(item);
             });
         }
 
         function escapeHtml(str) {
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+            return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         }
 
         function toggleFreezeModal() {
